@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Pencil, Plus, Trash2, X } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 
 const BUCKET = "product-images";
+const MAX_BYTES = 2 * 1024 * 1024;
 const PRESETS = [
   ["Shirts and tops", "S, M, L, XL"],
   ["Trousers", "30, 32, 34, 36"],
@@ -23,27 +24,34 @@ const toList = (s) =>
 const slug = (s) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "product";
 
-// Shrink big phone photos before uploading, so the shop stays fast on mobile data
-async function shrink(file, maxSide = 1400, quality = 0.82) {
-  const bmp = await createImageBitmap(file);
-  const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bmp.width * k);
-  canvas.height = Math.round(bmp.height * k);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("resize"))), "image/jpeg", quality)
-  );
+// Shrink big phone photos so the shop stays fast on mobile data.
+// If shrinking isn't possible, the original photo is used instead.
+async function prepare(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * k);
+    canvas.height = Math.round(bmp.height * k);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("resize"))), "image/jpeg", 0.82)
+    );
+    return { blob, type: "image/jpeg", ext: "jpg" };
+  } catch (e) {
+    const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    return { blob: file, type: file.type, ext };
+  }
 }
 
 export default function AdminProducts() {
   const router = useRouter();
   const [state, setState] = useState("loading");
   const [products, setProducts] = useState([]);
-  const [form, setForm] = useState(null); // null = form closed
+  const [form, setForm] = useState(null); // null means the form is closed
   const [editingId, setEditingId] = useState(null);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState("");
@@ -51,75 +59,30 @@ export default function AdminProducts() {
   const [busyId, setBusyId] = useState(null);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
-  const [pageError, setPageError] = useState("");
-  const loadRequest = useRef(0);
-  const active = useRef(false);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   async function load() {
-    const request = ++loadRequest.current;
-    try {
-      const { data, error: err } = await supabase.from("products").select("*").order("id");
-      if (!active.current || request !== loadRequest.current) return false;
-      if (err) {
-        setMsg("Couldn't load products: " + err.message);
-        return false;
-      }
-      setProducts(data || []);
-      return true;
-    } catch (err) {
-      if (!active.current || request !== loadRequest.current) return false;
-      setMsg("Couldn't load products: " + (err.message || "Check your connection and try again."));
-      return false;
-    }
+    const { data, error: err } = await supabase.from("products").select("*").order("id");
+    if (err) return setMsg("Couldn't load products: " + err.message);
+    setProducts(data);
   }
 
   useEffect(() => {
-    active.current = true;
     async function init() {
-      try {
-        const { data, error: sessionError } = await supabase.auth.getSession();
-        if (!active.current) return;
-        if (sessionError) throw sessionError;
-        if (!data.session) {
-          router.replace("/login");
-          return;
-        }
-
-        const { data: staff, error: staffError } = await supabase
-          .from("staff")
-          .select("role")
-          .eq("user_id", data.session.user.id)
-          .maybeSingle();
-        if (!active.current) return;
-        if (staffError) throw staffError;
-        if (!staff || staff.role !== "admin") {
-          setState("denied");
-          return;
-        }
-
-        await load();
-        if (active.current) setState("ready");
-      } catch (err) {
-        if (!active.current) return;
-        setPageError(err.message || "Couldn't verify admin access. Please try again.");
-        setState("error");
-      }
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) return router.replace("/login");
+      const { data: s } = await supabase
+        .from("staff")
+        .select("role")
+        .eq("user_id", data.session.user.id)
+        .maybeSingle();
+      if (!s || s.role !== "admin") return setState("denied");
+      await load();
+      setState("ready");
     }
-
-    void init();
-    return () => {
-      active.current = false;
-      loadRequest.current += 1;
-    };
+    init();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
-
-  useEffect(
-    () => () => {
-      if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
-    },
-    [preview]
-  );
 
   function openNew() {
     setForm({ ...EMPTY });
@@ -152,8 +115,6 @@ export default function AdminProducts() {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) {
-      setFile(null);
-      setPreview(form.image || "");
       return setError("Please choose a JPG, PNG or WebP photo.");
     }
     setError("");
@@ -176,95 +137,61 @@ export default function AdminProducts() {
     if (!file && !form.image.trim()) return setError("Add a photo.");
 
     setSaving(true);
-    let uploadedPath = null;
     try {
       let image = form.image.trim();
       if (file) {
-        const blob = await shrink(file);
-        const path = `${Date.now()}-${slug(name)}.jpg`;
+        const { blob, type, ext } = await prepare(file);
+        if (blob.size > MAX_BYTES) {
+          setError("That photo is too large (over 2 MB). Please choose a smaller one.");
+          return;
+        }
+        const path = `${Date.now()}-${slug(name)}.${ext}`;
         const up = await supabase.storage
           .from(BUCKET)
-          .upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
-        if (up.error) throw up.error;
-        uploadedPath = path;
+          .upload(path, blob, { contentType: type, cacheControl: "31536000" });
+        if (up.error) throw new Error("upload");
         image = supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
       }
       const row = { name, price, category, image, sizes, colours, badge: badge || null, sold_out: form.sold_out };
       const res = editingId
         ? await supabase.from("products").update(row).eq("id", editingId).select()
         : await supabase.from("products").insert(row).select();
-      if (res.error) throw res.error;
-      if (!res.data || res.data.length === 0) throw new Error("No product was returned after saving.");
-      const savedProduct = res.data[0];
-      setProducts((prev) => {
-        const next = editingId
-          ? prev.map((product) => (product.id === editingId ? savedProduct : product))
-          : [...prev, savedProduct];
-        return next.sort((a, b) => a.id - b.id);
-      });
+      if (res.error || !res.data || res.data.length === 0) throw new Error("save");
+      await load();
       setForm(null);
       setMsg(editingId ? "Changes saved." : "Product added. It shows on the shop within moments.");
     } catch (e) {
-      if (uploadedPath) {
-        const { error: cleanupError } = await supabase.storage.from(BUCKET).remove([uploadedPath]);
-        if (cleanupError) {
-          console.error("Could not remove unused product image:", cleanupError.message);
-        }
-      }
-      setError(e.message || "Couldn't save. Check your connection and try again.");
+      setError(
+        e.message === "upload"
+          ? "The photo couldn't be uploaded. Check your connection and try again."
+          : "Couldn't save. Check your connection and try again."
+      );
     } finally {
       setSaving(false);
     }
   }
 
   async function quick(p, patch) {
-    if (busyId !== null) return;
+    if (busyId) return;
     setBusyId(p.id);
     setMsg("");
-    try {
-      const { data, error: err } = await supabase.from("products").update(patch).eq("id", p.id).select();
-      if (err || !data || data.length === 0) {
-        setMsg(err?.message || "That change wasn't saved. Try again.");
-        return;
-      }
-      setProducts((prev) => prev.map((x) => (x.id === p.id ? data[0] : x)));
-    } catch (err) {
-      setMsg(err.message || "That change wasn't saved. Try again.");
-    } finally {
-      setBusyId(null);
-    }
+    const { data, error: err } = await supabase.from("products").update(patch).eq("id", p.id).select();
+    setBusyId(null);
+    if (err || !data || data.length === 0) return setMsg("That change wasn't saved. Try again.");
+    setProducts((prev) => prev.map((x) => (x.id === p.id ? data[0] : x)));
   }
 
   async function remove(p) {
-    if (busyId !== null || !window.confirm(`Delete "${p.name}"? Past orders keep their record of it.`)) return;
+    if (!window.confirm(`Delete "${p.name}"? Past orders keep their record of it.`)) return;
     setBusyId(p.id);
-    setMsg("");
-    try {
-      const { error: err } = await supabase.from("products").delete().eq("id", p.id);
-      if (err) {
-        setMsg("Couldn't delete it: " + err.message);
-        return;
-      }
-      setProducts((prev) => prev.filter((product) => product.id !== p.id));
-      setMsg("Deleted.");
-    } catch (err) {
-      setMsg("Couldn't delete it: " + (err.message || "Check your connection and try again."));
-    } finally {
-      setBusyId(null);
-    }
+    const { error: err } = await supabase.from("products").delete().eq("id", p.id);
+    setBusyId(null);
+    if (err) return setMsg("Couldn't delete it. Try again.");
+    await load();
+    setMsg("Deleted.");
   }
 
   if (state === "loading") return null;
-  if (state === "error") {
-    return (
-      <main className="mx-auto max-w-sm px-4 py-16">
-        <p role="alert" className="font-bold text-red-700">{pageError}</p>
-        <Link href="/login" className="mt-4 inline-block font-semibold text-brand underline">
-          Return to staff login
-        </Link>
-      </main>
-    );
-  }
   if (state === "denied") {
     return (
       <main className="mx-auto max-w-sm px-4 py-16">
@@ -290,9 +217,7 @@ export default function AdminProducts() {
           <Plus size={18} /> Add product
         </button>
       </div>
-      <p className="mt-1 text-slate-600">
-        Changes show on the shop when customers open or refresh it.
-      </p>
+      <p className="mt-1 text-slate-600">Changes show on the shop when customers open or refresh it.</p>
       <p className="min-h-6 pt-2 text-sm font-semibold text-brand">{msg}</p>
 
       <div className="mt-2 space-y-3">
@@ -392,10 +317,12 @@ export default function AdminProducts() {
             </label>
 
             <p className="mt-4 text-sm font-semibold">Photo</p>
-            {preview && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={preview} alt="Preview" className="mt-2 h-40 w-32 rounded-lg bg-bg object-cover" />
-            )}
+            {preview ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={preview} alt="Preview" className="mt-2 h-40 w-32 rounded-lg bg-bg object-cover" />
+              </>
+            ) : null}
             <input type="file" accept="image/jpeg,image/png,image/webp" onChange={pickFile} className="mt-2 block w-full text-sm" />
             <p className="mt-1 text-xs text-slate-500">
               Portrait photos on a plain background look best. Big photos are shrunk automatically.
