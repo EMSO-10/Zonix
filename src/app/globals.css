@@ -27,7 +27,6 @@ html[data-theme="dark"] {
   --color-bg: #0a1120;
   --color-ink: #16223f;
   --color-line: #24304f;
-  --color-white: #121c33;
   --color-slate-100: #16213a;
   --color-slate-400: #7c8aa5;
   --color-slate-500: #9aa8c0;
@@ -49,6 +48,11 @@ html[data-theme="dark"] {
 html[data-theme="dark"] body,
 html[data-theme="dark"] .text-ink {
   color: #e8ecfa;
+}
+
+/* Keep white text white; only turn white surfaces into dark surfaces. */
+html[data-theme="dark"] .bg-white {
+  background-color: #121c33;
 }
 
 html[data-theme="dark"] .text-brand {

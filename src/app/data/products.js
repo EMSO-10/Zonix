@@ -6,8 +6,8 @@ export const products = [
     category: "Shirts",
     image: "/products/henley-shirt.jpg",
     sizes: ["S", "M", "L", "XL"],
-    Badge : "New",
-    soldOut : "False"
+    badge: "New",
+    soldOut: false,
   },
   {
     id: 2,
