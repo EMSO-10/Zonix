@@ -36,8 +36,8 @@ export default function Preloader() {
       seen = !!sessionStorage.getItem("zonix_seen");
     } catch (e) {}
     if (seen) {
-      setShow(false);
-      return;
+      const timer = window.setTimeout(() => setShow(false), 0);
+      return () => window.clearTimeout(timer);
     }
 
     const min = reduce ? 400 : MIN_MS;

@@ -18,7 +18,15 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+       <html lang="en" data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              'try{var t=localStorage.getItem("zonix_theme");document.documentElement.dataset.theme=t==="light"?"light":"dark"}catch(e){}',
+          }}
+        />
+      </head>
             <body>
         <ProductsProvider>
           <CartProvider>

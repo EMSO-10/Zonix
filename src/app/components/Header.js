@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Menu, ShoppingBag, X } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import { supabase } from "../lib/supabase";
+import ThemeToggle from "./Themetoggle";
 
 export default function Header() {
   const { count, setOpen } = useCart();
@@ -52,20 +53,23 @@ export default function Header() {
             ZONIX CLASSIC
           </Link>
 
-          <motion.button
-            key={count}
-            initial={{ scale: 1.15 }}
-            animate={{ scale: 1 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={() => setOpen(true)}
-            aria-label={`Cart, ${count} items`}
-            className="relative ml-auto p-2"
-          >
-            <ShoppingBag size={22} />
-            <span className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
-              {count}
-            </span>
-          </motion.button>
+          <div className="ml-auto flex items-center">
+            <ThemeToggle />
+            <motion.button
+              key={count}
+              initial={{ scale: 1.15 }}
+              animate={{ scale: 1 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={() => setOpen(true)}
+              aria-label={`Cart, ${count} items`}
+              className="relative p-2"
+            >
+              <ShoppingBag size={22} />
+              <span className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                {count}
+              </span>
+            </motion.button>
+          </div>
         </div>
       </header>
 
@@ -92,7 +96,7 @@ export default function Header() {
               </div>
               <nav className="mt-8">
                 <Link href="/" className={link} onClick={() => setMenu(false)}>Home</Link>
-                <a href="/#shop" className={link} onClick={() => setMenu(false)}>Shop</a>
+                <Link href="/#shop" className={link} onClick={() => setMenu(false)}>Shop</Link>
                 <Link href="/track" className={link} onClick={() => setMenu(false)}>Track order</Link>
                 {signedIn && (
                   <Link href="/dashboard" className={link + " text-brand"} onClick={() => setMenu(false)}>
@@ -100,6 +104,9 @@ export default function Header() {
                   </Link>
                 )}
               </nav>
+              <div className="mt-6 flex items-center gap-1 border-t border-line pt-4 text-sm text-slate-500">
+                <ThemeToggle /> Switch theme
+              </div>
             </motion.aside>
           </motion.div>
         )}

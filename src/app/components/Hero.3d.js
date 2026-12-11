@@ -42,14 +42,17 @@ export default function Hero3D() {
 
   // Only run the 3D if the device supports it and the user hasn't asked for reduced motion
   useEffect(() => {
-    try {
-      const c = document.createElement("canvas");
-      const gl = c.getContext("webgl2") || c.getContext("webgl");
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      setOk(!!gl && !reduce);
-    } catch (e) {
-      setOk(false);
-    }
+    const frame = window.requestAnimationFrame(() => {
+      try {
+        const c = document.createElement("canvas");
+        const gl = c.getContext("webgl2") || c.getContext("webgl");
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        setOk(!!gl && !reduce);
+      } catch (e) {
+        setOk(false);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, []);
 
   if (!ok) return null;

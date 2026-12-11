@@ -153,7 +153,7 @@ export default function CartDrawer() {
                   </label>
                   {zonesStatus === "error" ? (
                     <p className="mt-2 text-sm text-red-600">
-                      Couldn't load destinations.{" "}
+                      Couldn&apos;t load destinations.{" "}
                       <button type="button" className="font-bold underline" onClick={loadZones}>
                         Try again
                       </button>

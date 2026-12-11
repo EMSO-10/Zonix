@@ -22,24 +22,26 @@ export function CartProvider({ children }) {
 
   // Pick up a referral code from the link: ?ref=chuma or #chuma
   useEffect(() => {
-    try {
-      const raw =
-        new URLSearchParams(window.location.search).get("ref") ||
-        window.location.hash.slice(1);
-      const clean = (raw || "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
-      if (clean) {
-        setRef(clean);
-        localStorage.setItem("zonix_ref", clean);
-      } else {
-        const saved = localStorage.getItem("zonix_ref");
-        if (saved) setRef(saved);
-      }
-    } catch (e) {}
+    const timer = window.setTimeout(() => {
+      try {
+        const raw =
+          new URLSearchParams(window.location.search).get("ref") ||
+          window.location.hash.slice(1);
+        const clean = (raw || "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+        if (clean) {
+          setRef(clean);
+          localStorage.setItem("zonix_ref", clean);
+        } else {
+          const saved = localStorage.getItem("zonix_ref");
+          if (saved) setRef(saved);
+        }
+      } catch (e) {}
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Load the destinations and their fixed delivery fees
-  async function loadZones() {
-    setZonesStatus("loading");
+  async function fetchZones() {
     const { data, error } = await supabase
       .from("delivery_zones")
       .select("*")
@@ -53,8 +55,16 @@ export function CartProvider({ children }) {
     setZonesStatus("ready");
   }
   useEffect(() => {
-    loadZones();
+    const timer = window.setTimeout(() => {
+      void fetchZones();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
+
+  function loadZones() {
+    setZonesStatus("loading");
+    void fetchZones();
+  }
 
   // Keep the chosen destination itself, so it can't get lost
   function chooseZone(id) {

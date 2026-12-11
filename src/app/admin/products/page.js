@@ -81,7 +81,6 @@ export default function AdminProducts() {
       setState("ready");
     }
     init();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   function openNew() {

@@ -191,11 +191,9 @@ function ManageModal({ order, saving, onSave, onClose }) {
         <button onClick={message} className={btn + " mt-2 border border-line"}>
           Message customer on WhatsApp
         </button>
-              {isAdmin && (
         <Link href="/admin/products" className="mt-3 inline-block rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white">
           Manage products
         </Link>
-      )}
         <p className="min-h-5 pt-2 text-sm text-slate-500">{note}</p>
       </div>
     </div>
@@ -256,7 +254,6 @@ export default function Dashboard() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, saving]);
 
   async function signOut() {
@@ -288,7 +285,7 @@ export default function Dashboard() {
   if (state === "denied") {
     return (
       <main className="mx-auto max-w-sm px-4 py-16">
-        <p className="font-bold">This account doesn't have dashboard access.</p>
+        <p className="font-bold">This account doesn&apos;t have dashboard access.</p>
         <button onClick={signOut} className="mt-4 rounded-lg border border-line px-4 py-2 font-semibold">
           Sign out
         </button>

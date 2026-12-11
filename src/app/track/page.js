@@ -79,7 +79,10 @@ export default function Track() {
         }
       });
     } else if (q) {
-      setOrder(q.toUpperCase().replace(/[^A-Z0-9-]/g, ""));
+      const timer = window.setTimeout(() => {
+        setOrder(q.toUpperCase().replace(/[^A-Z0-9-]/g, ""));
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
   }, [fetchOrder]);
 
@@ -237,7 +240,7 @@ export default function Track() {
             <div className="mt-4 rounded-xl border border-line bg-white p-4">
               <p className="font-bold">Got your order?</p>
               <p className="text-sm text-slate-600">
-                Once you've collected it, tap the button so we can close your order.
+                Once you&apos;ve collected it, tap the button so we can close your order.
               </p>
               <button
                 onClick={confirmCollected}
